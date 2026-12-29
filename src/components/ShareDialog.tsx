@@ -7,6 +7,7 @@
  * text.
  */
 import { useMemo, useState } from 'react';
+import { ownAttachments } from '../lib/links';
 import { getType, isSecretKind, type AttachmentRef, type VaultItem } from '../lib/model';
 import {
   buildShareText,
@@ -45,6 +46,7 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
   const fields = useMemo(() => shareableFields(item), [item]);
   const [checked, setChecked] = useState<boolean[]>(() => fields.map((field) => !field.secret));
   const [error, setError] = useState<string | null>(null);
+  const attachments = ownAttachments(item);
   const sheet = shareSheetAvailable();
   const fileSharing = useMemo(
     () => canShareFiles([new File([''], 'probe.pdf', { type: 'application/pdf' })]),
@@ -188,11 +190,11 @@ export function ShareDialog({ item, onClose }: { item: VaultItem; onClose: () =>
           <p className="text-sm text-muted">Este item não tem campos preenchidos para compartilhar.</p>
         )}
 
-        {item.attachments.length > 0 ? (
+        {attachments.length > 0 ? (
           <div className="space-y-2 border-t border-line-soft pt-3">
             <p className="text-xs font-medium tracking-wide text-muted uppercase">Anexos</p>
             {fileSharing ? (
-              item.attachments.map((ref) => (
+              attachments.map((ref) => (
                 <div key={ref.id} className="flex items-center gap-3 rounded-lg border border-line-soft px-3 py-2">
                   <Icon name="file" size={15} className="shrink-0 text-muted" />
                   <span className="min-w-0 flex-1 truncate text-sm text-ink">{ref.name}</span>

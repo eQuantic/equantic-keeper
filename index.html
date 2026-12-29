@@ -11,7 +11,12 @@
     <meta name="theme-color" content="#0a0d14" />
     <meta name="color-scheme" content="dark light" />
     <!--
-      Locks the page down to the few Google origins the OAuth + Drive flow needs.
+      Locks the page down to the few origins the sign in and the storage need,
+      and to eQuantic's link-preview service, the one place an address from the
+      vault may go, and only once the person turns previews on
+      (docs/adr/0001-opt-in-link-previews.md). Its origin is spelled out here
+      rather than injected from VITE_LINK_PREVIEW_URL, so that opening a door
+      in this policy is always a reviewed line.
       'unsafe-inline' for styles is required by React inline styles and by the
       styles the Google Identity script injects; no inline *scripts* are allowed.
       'wasm-unsafe-eval' is the narrow grant that lets pdf.js compile its image
@@ -25,7 +30,8 @@
                img-src 'self' data: blob: https://*.googleusercontent.com https://ssl.gstatic.com;
                font-src 'self' data:;
                connect-src 'self' https://www.googleapis.com https://content.googleapis.com https://accounts.google.com https://oauth2.googleapis.com
-                          https://login.microsoftonline.com https://graph.microsoft.com;
+                          https://login.microsoftonline.com https://graph.microsoft.com
+                          https://keeper-link-preview.equantic.workers.dev;
                frame-src https://accounts.google.com https://docs.google.com https://drive.google.com;
                manifest-src 'self';
                worker-src 'self';

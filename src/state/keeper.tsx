@@ -1324,7 +1324,10 @@ export function KeeperProvider({ children }: { children: ReactNode }) {
 
   const updatePreferences = useCallback(
     async (prefs: Partial<VaultPreferences>) => {
-      await mutate((payload) => ({ ...payload, preferences: { ...payload.preferences, ...prefs } }));
+      await mutate((payload) => ({
+        ...payload,
+        preferences: { ...payload.preferences, ...prefs, updatedAt: new Date().toISOString() },
+      }));
       if ('autoLockMinutes' in prefs) {
         syncKeystore(derivedRef.current, prefs.autoLockMinutes ?? DEFAULT_PREFERENCES.autoLockMinutes);
       }

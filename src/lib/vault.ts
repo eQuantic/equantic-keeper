@@ -84,6 +84,19 @@ export interface VaultPreferences {
   concealSecrets: boolean;
   /** How far ahead a validity date starts being flagged. */
   expiryWarningDays: number;
+  /**
+   * Whether entering a link asks eQuantic's link-preview service about it. The
+   * one thing in the vault that sends anything of it anywhere, which is why it
+   * is off until someone turns it on (docs/adr/0001-opt-in-link-previews.md).
+   */
+  linkPreviews: boolean;
+  /**
+   * When these were last changed by hand. Items carry their own dates; without
+   * one here, two devices holding the same items each kept their own settings
+   * and a change made on one never reached the other. Absent until the first
+   * change made by a version that knows about it.
+   */
+  updatedAt?: string;
 }
 
 export const DEFAULT_PREFERENCES: VaultPreferences = {
@@ -92,6 +105,7 @@ export const DEFAULT_PREFERENCES: VaultPreferences = {
   theme: 'dark',
   concealSecrets: true,
   expiryWarningDays: DEFAULT_WARNING_DAYS,
+  linkPreviews: false,
 };
 
 export function emptyPayload(): VaultPayload {
@@ -466,7 +480,6 @@ export function mergePayloads(local: VaultPayload, remote: VaultPayload): VaultP
     }
   }
 
-  const localNewer = Date.parse(lastTouch(local)) >= Date.parse(lastTouch(remote));
   return {
     items: purgeTombstones([...byId.values()]),
     // Tombstoned people stay in the payload for the same reason items do: a
@@ -474,8 +487,21 @@ export function mergePayloads(local: VaultPayload, remote: VaultPayload): VaultP
     people: purgeTombstones([...peopleById.values()]),
     folders: purgeTombstones([...foldersByName.values()]),
     customTypes: purgeTombstones([...customById.values()]),
-    preferences: localNewer ? local.preferences : remote.preferences,
+    preferences: newerPreferences(local, remote),
   };
+}
+
+/**
+ * The preferences changed last. Between two that carry no date, or the same
+ * one, the side with the newer items stands in, which is all there was to go by
+ * before preferences were dated.
+ */
+function newerPreferences(local: VaultPayload, remote: VaultPayload): VaultPreferences {
+  const changed = (payload: VaultPayload) => Date.parse(payload.preferences.updatedAt ?? '') || 0;
+  if (changed(local) !== changed(remote)) {
+    return changed(local) > changed(remote) ? local.preferences : remote.preferences;
+  }
+  return Date.parse(lastTouch(local)) >= Date.parse(lastTouch(remote)) ? local.preferences : remote.preferences;
 }
 
 function lastTouch(payload: VaultPayload): string {

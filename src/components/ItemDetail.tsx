@@ -1,11 +1,13 @@
 /** Read-only view of a single secret. */
 import { useState } from 'react';
 import { DEFAULT_WARNING_DAYS, describeExpiry, endOfPeriod, isExpiryField, statusOf } from '../lib/expiry';
-import { getType, isMultilineKind, isSecretKind, type VaultItem } from '../lib/model';
+import { COVER_FIELD, coverOf, ownAttachments } from '../lib/links';
+import { LINK_TYPE_ID, getType, isMultilineKind, isSecretKind, type VaultItem } from '../lib/model';
 import { countryName } from '../lib/countries';
 import { Badge, Button, IconButton } from './ui';
 import { ShareDialog } from './ShareDialog';
 import { CardVisual } from './CardVisual';
+import { LinkCard } from './LinkCard';
 import { LazyNoteEditor } from './note/LazyNoteEditor';
 import { Icon } from './icons';
 import { CountryMark } from './flags';
@@ -87,12 +89,18 @@ export function ItemDetail({
   const warningDays = payload?.preferences.expiryWarningDays ?? DEFAULT_WARNING_DAYS;
   const holder = payload?.people.find((person) => person.id === item.holderId && !person.deletedAt);
   const country = item.country ? countryName(item.country) : '';
-  // `cardColor` is presentation for the card visual, never a field row.
+  const isLink = item.type === LINK_TYPE_ID;
+  // `cardColor` is presentation for the card visual, never a field row, and a
+  // link's site name is already on its card.
   const filled = type.fields.filter(
-    (field) => field.id !== 'cardColor' && (item.fields[field.id] ?? '').trim().length > 0,
+    (field) =>
+      field.id !== 'cardColor' &&
+      !(isLink && field.id === 'site') &&
+      (item.fields[field.id] ?? '').trim().length > 0,
   );
   const extras = Object.entries(item.fields).filter(
-    ([key, value]) => value?.trim() && !type.fields.some((field) => field.id === key),
+    ([key, value]) =>
+      value?.trim() && !(isLink && key === COVER_FIELD) && !type.fields.some((field) => field.id === key),
   );
 
   return (
@@ -145,12 +153,23 @@ export function ItemDetail({
 
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-2 pointer-coarse:pt-3 pointer-coarse:pb-4">
         {item.type === 'cartao-credito' ? <CardVisual item={item} /> : null}
+        {isLink ? (
+          <div className="mx-auto max-w-md py-3">
+            <LinkCard
+              address={item.fields.url ?? ''}
+              title={item.name}
+              description={item.description}
+              site={item.fields.site ?? ''}
+              cover={coverOf(item)}
+            />
+          </div>
+        ) : null}
         {item.blocks?.length ? (
           <div className="border-b border-line-soft py-3">
             <LazyNoteEditor blocks={item.blocks} editable={false} />
           </div>
         ) : null}
-        {item.description ? (
+        {item.description && !isLink ? (
           <p className="border-b border-line-soft py-3 text-sm leading-relaxed text-muted">{item.description}</p>
         ) : null}
 
@@ -171,7 +190,8 @@ export function ItemDetail({
               </Row>
             );
           }
-          if (field.kind === 'url') {
+          // A link is opened from its card, so its address is here to be copied.
+          if (field.kind === 'url' && !isLink) {
             return (
               <Row key={field.id} label={field.label}>
                 <div className="flex items-center gap-2">
@@ -228,7 +248,7 @@ export function ItemDetail({
           </Row>
         ))}
 
-        <AttachmentList refs={item.attachments} />
+        <AttachmentList refs={ownAttachments(item)} />
 
         <div className="flex flex-wrap gap-x-6 gap-y-1 py-4 text-xs text-faint">
           <span>Criado em {formatDate(item.createdAt)}</span>

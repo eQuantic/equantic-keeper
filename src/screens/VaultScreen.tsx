@@ -1,6 +1,15 @@
 /** The unlocked application: sidebar, list and detail pane. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getAllTypes, getFamily, getType, isSecretKind, type SecretTypeDef, type VaultItem } from '../lib/model';
+import {
+  LINK_TYPE_ID,
+  getAllTypes,
+  getFamily,
+  getType,
+  isSecretKind,
+  type SecretTypeDef,
+  type VaultItem,
+} from '../lib/model';
+import { linkDomain } from '../lib/links';
 import { DEFAULT_WARNING_DAYS, collectExpiring, describeExpiry } from '../lib/expiry';
 import { EMPTY_FILTERS, applyFilters, collectFolders, collectTags, type Filters, type SortMode } from '../lib/search';
 import { activeFolders, activeItems, activePeople, trashedItems } from '../lib/vault';
@@ -394,13 +403,15 @@ export function VaultScreen() {
     let dev = 0;
     let doc = 0;
     let note = 0;
+    let link = 0;
     for (const item of active) {
       const category = getType(item.type).category;
       if (category === 'doc') doc += 1;
       else if (category === 'note') note += 1;
+      else if (category === 'link') link += 1;
       else dev += 1;
     }
-    return { dev, doc, note };
+    return { dev, doc, note, link };
   }, [active]);
 
   /**
@@ -882,6 +893,15 @@ export function VaultScreen() {
             count={categoryCounts.note}
             activeState={filters.category === 'note'}
             onClick={() => setFilter({ ...EMPTY_FILTERS, category: 'note', query: filters.query })}
+          />
+        ) : null}
+        {categoryCounts.link > 0 ? (
+          <NavItem
+            icon="globe"
+            label="Links"
+            count={categoryCounts.link}
+            activeState={filters.category === 'link'}
+            onClick={() => setFilter({ ...EMPTY_FILTERS, category: 'link', query: filters.query })}
           />
         ) : null}
         {categoryCounts.dev > 0 && categoryCounts.doc > 0 ? (
@@ -1568,7 +1588,9 @@ export function VaultScreen() {
                               </>
                             ) : null}
                             <span className="min-w-0 truncate">
-                              {item.description ||
+                              {/* A link says where it goes, whatever it says it is. */}
+                              {(item.type === LINK_TYPE_ID && linkDomain(item.fields.url ?? '')) ||
+                                item.description ||
                                 item.fields.username ||
                                 item.fields.service ||
                                 item.fields.registry ||

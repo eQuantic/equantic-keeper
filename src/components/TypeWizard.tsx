@@ -6,7 +6,7 @@
  * types skip the steps entirely.
  */
 import { useMemo, useState } from 'react';
-import { NOTE_TYPE_ID, getAllTypes, getFamily, getType, type SecretTypeDef } from '../lib/model';
+import { LINK_TYPE_ID, NOTE_TYPE_ID, getAllTypes, getFamily, getType, type SecretTypeDef } from '../lib/model';
 import { DOCUMENT_ORIGINS, GENERAL_GROUP, type TypeFamily } from '../lib/documents';
 import { normalizeSearchText } from '../lib/search';
 import { loadRecentTypes } from '../lib/storage';
@@ -401,6 +401,14 @@ export function TypeWizard({
           title="Nota"
           description="Documento em blocos: títulos, listas, to-do, código, tabela…"
           onClick={() => onPick(NOTE_TYPE_ID)}
+        />
+
+        <BranchCard
+          icon="globe"
+          accent="#38bdf8"
+          title="Link"
+          description="Um endereço para voltar depois, com título e descrição"
+          onClick={() => onPick(LINK_TYPE_ID)}
         />
 
         <button

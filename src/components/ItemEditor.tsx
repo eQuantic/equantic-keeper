@@ -1,7 +1,8 @@
 /** Create / edit form. Fields are rendered from the type's schema. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { noteOutline, noteStats } from '../lib/blocks';
 import {
+  LINK_TYPE_ID,
   NOTE_TYPE_ID,
   countryForType,
   createItem,
@@ -17,6 +18,7 @@ import {
 } from '../lib/model';
 import { DOCUMENT_ORIGINS } from '../lib/documents';
 import { allCountries, countryName } from '../lib/countries';
+import { coverOf, ownAttachments, suggestTitle } from '../lib/links';
 import { resolveMask } from '../lib/mask';
 import { loadNotePanes, pushRecentType, saveNotePanes } from '../lib/storage';
 import { TypeWizard } from './TypeWizard';
@@ -40,7 +42,9 @@ import { AttachmentPicker } from './Attachments';
 import { CardColorPicker } from './CardVisual';
 import { CountryMark } from './flags';
 import { GeneratorDialog } from './Generator';
+import { LinkCard } from './LinkCard';
 import { LazyNoteEditor } from './note/LazyNoteEditor';
+import { useLinkForm } from './use-link-form';
 
 function TagEditor({
   tags,
@@ -240,7 +244,29 @@ export function ItemEditor({
     onClose();
   };
 
-  const canSave = draft.name.trim().length > 0;
+  /** A link starts from its address, which writes the rest of the form. */
+  const isLink = draft.type === LINK_TYPE_ID;
+  const link = useLinkForm({
+    item,
+    draft,
+    onChange: (next) => {
+      dirtyRef.current = true;
+      setDraft(next);
+    },
+  });
+  /** Said once the person is done with the field, not while they are typing it. */
+  const [addressLeft, setAddressLeft] = useState(false);
+  const addressRefused = isLink && !link.address && !!(draft.fields.url ?? '').trim();
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const canSave = !saving && (isLink ? !!link.address : draft.name.trim().length > 0);
   /**
    * A holder only makes sense once there is a family to point at. Someone who
    * uses Keeper purely for API tokens never sees the field.
@@ -335,15 +361,32 @@ export function ItemEditor({
     }));
   };
 
+  const submitLink = async (item: VaultItem, address: string) => {
+    setSaving(true);
+    const { link: finished, dropped } = await link.finish({
+      ...item,
+      name: item.name || suggestTitle(address),
+      fields: { ...item.fields, url: address, site: (item.fields.site ?? '').trim() },
+    });
+    // Locked, or closed, while the cover was being encrypted: there is no open
+    // vault to save into any more, and whoever closed the form meant it.
+    if (!mounted.current) return;
+    onSave(finished);
+    if (dropped) void actions.discardAttachment(dropped);
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setAddressLeft(true);
     if (!canSave) return;
-    onSave({
+    const finished = {
       ...draft,
       name: draft.name.trim(),
       folder: draft.folder.trim(),
       description: draft.description.trim(),
-    });
+    };
+    if (isLink && link.address) void submitLink(finished, link.address);
+    else onSave(finished);
   };
 
   if (typePickerOpen) {
@@ -368,7 +411,7 @@ export function ItemEditor({
       split={isNote}
       // A document dialog is anchored by the document's own name; the field on
       // the left still edits it.
-      title={isNote ? draft.name.trim() || 'Nota sem título' : isNew ? `Novo: ${type.label}` : 'Editar segredo'}
+      title={isNote ? draft.name.trim() || 'Nota sem título' : isNew ? `Novo: ${type.label}` : isLink ? 'Editar link' : 'Editar segredo'}
       subtitle={isNote ? [type.label, draft.folder].filter(Boolean).join(' · ') : isNew ? type.description : type.label}
       actions={
         isNote ? (
@@ -391,7 +434,7 @@ export function ItemEditor({
       footer={
         <>
           <Button onClick={attemptClose}>Cancelar</Button>
-          <Button variant="primary" icon="check" disabled={!canSave} onClick={submit}>
+          <Button variant="primary" icon="check" loading={saving} disabled={!canSave} onClick={submit}>
             Salvar
           </Button>
         </>
@@ -399,7 +442,7 @@ export function ItemEditor({
     >
       <form
         onSubmit={submit}
-        className={isNote ? 'relative flex h-full min-h-0 overflow-hidden' : 'space-y-4'}
+        className={isNote ? 'relative flex h-full min-h-0 overflow-hidden' : undefined}
       >
         {/* A drawer covers the page, so a tap outside is how it closes. */}
         {isNote && (detailsDrawer || outlineDrawer) ? (
@@ -414,7 +457,7 @@ export function ItemEditor({
           data-note-pane={isNote ? 'details' : undefined}
           className={
             !isNote
-              ? 'contents'
+              ? 'space-y-4'
               : !detailsOpen
                 ? 'hidden'
                 : detailsFit
@@ -442,14 +485,57 @@ export function ItemEditor({
             />
           </Field>
         ) : null}
+        {isLink ? (
+          <>
+            <Field
+              label="Endereço"
+              {...(link.asking ? { hint: 'Buscando a prévia…' } : {})}
+              {...(addressLeft && addressRefused
+                ? { error: 'O endereço precisa ser da web: http:// ou https://.' }
+                : {})}
+            >
+              <TextInput
+                aria-label="Endereço"
+                aria-invalid={addressLeft && addressRefused}
+                value={draft.fields.url ?? ''}
+                onChange={(event) => {
+                  const { inputType } = event.nativeEvent as InputEvent;
+                  const pasted = inputType === 'insertFromPaste' || inputType === 'insertFromDrop';
+                  setAddressLeft(pasted);
+                  link.enter(event.target.value, pasted);
+                }}
+                onBlur={() => setAddressLeft(true)}
+                placeholder="https://…"
+                inputMode="url"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+              />
+            </Field>
+            {link.address ? (
+              <div className="mx-auto max-w-md">
+                <LinkCard
+                  address={link.address}
+                  title={draft.name}
+                  description={draft.description}
+                  site={draft.fields.site ?? ''}
+                  cover={link.cover}
+                />
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <div className={isNote ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
-          <Field label="Nome">
+          <Field label={type.nameLabel ?? 'Nome'}>
             <TextInput
-              aria-label="Nome"
+              aria-label={type.nameLabel ?? 'Nome'}
               value={draft.name}
-              onChange={(event) => patch({ name: event.target.value })}
+              onChange={(event) =>
+                isLink ? link.type('title', event.target.value) : patch({ name: event.target.value })
+              }
               placeholder={type.namePlaceholder ?? type.label}
-              autoFocus
+              autoFocus={!isLink}
             />
           </Field>
           <Field
@@ -557,31 +643,58 @@ export function ItemEditor({
           </Field>
         ) : null}
 
-        <Field label="Descrição">
-          <TextInput
-            value={draft.description}
-            onChange={(event) => patch({ description: event.target.value })}
-            placeholder={isDoc ? 'Onde está o original, para que serviu…' : 'Para que serve, onde é usado…'}
-          />
-        </Field>
+        {isLink ? (
+          <>
+            {/* A page describes itself in a sentence or two, not in a word. */}
+            <Field label="Descrição">
+              <TextArea
+                aria-label="Descrição"
+                rows={3}
+                value={draft.description}
+                onChange={(event) => link.type('description', event.target.value)}
+                placeholder="Do que se trata, por que guardar…"
+                className="font-sans"
+              />
+            </Field>
+            <Field label="Nome do site">
+              <TextInput
+                aria-label="Nome do site"
+                value={draft.fields.site ?? ''}
+                onChange={(event) => link.type('site', event.target.value)}
+                placeholder="YouTube"
+              />
+            </Field>
+          </>
+        ) : (
+          <Field label="Descrição">
+            <TextInput
+              value={draft.description}
+              onChange={(event) => patch({ description: event.target.value })}
+              placeholder={isDoc ? 'Onde está o original, para que serviu…' : 'Para que serve, onde é usado…'}
+            />
+          </Field>
+        )}
 
         <Field label="Tags">
           <TagEditor
             tags={draft.tags}
             onChange={(tags) => patch({ tags })}
-            placeholder={isDoc ? 'renovar, viagem, família' : 'produção, cliente-x, urgente'}
+            placeholder={
+              isDoc ? 'renovar, viagem, família' : isLink ? 'ler depois, receita' : 'produção, cliente-x, urgente'
+            }
           />
         </Field>
 
         {/* A note keeps its content in blocks, so it declares no fields — and a
-            heading with nothing under it is just noise. */}
-        <div className={`border-t border-line-soft pt-4 ${type.fields.length ? '' : 'hidden'}`}>
+            heading with nothing under it is just noise. A link's fields are the
+            form itself, above. */}
+        <div className={`border-t border-line-soft pt-4 ${type.fields.length && !isLink ? '' : 'hidden'}`}>
           <p className="mb-3 flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
             <Icon name={type.icon} size={13} style={{ color: type.accent }} />
             Campos de {type.label}
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
-            {type.fields.map((field) => (
+            {(isLink ? [] : type.fields).map((field) => (
               <div key={field.id} className={isMultilineKind(field.kind) ? 'sm:col-span-2' : ''}>
                 <FieldInput
                   field={field}
@@ -596,8 +709,12 @@ export function ItemEditor({
         <div className="space-y-3 border-t border-line-soft pt-4">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">Anexos</p>
           <AttachmentPicker
-            refs={draft.attachments}
-            onChange={(attachments) => patch({ attachments })}
+            refs={ownAttachments(draft)}
+            onChange={(attachments) => {
+              // The cover is not listed, so it has to be carried over by hand.
+              const cover = coverOf(draft);
+              patch({ attachments: cover ? [...attachments, cover] : attachments });
+            }}
           />
         </div>
 
