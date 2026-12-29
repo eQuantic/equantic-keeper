@@ -1,0 +1,24 @@
+{
+  "name": "keeper-link-preview",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Reads what a public page says about itself, for Keeper's link cards. Keeps nothing.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "entities": "^9.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261227.1",
+    "typescript": "^7.0.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

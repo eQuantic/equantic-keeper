@@ -1,0 +1,27 @@
+# eQuantic Keeper's link-preview service: https://keeper-link-preview.equantic.workers.dev
+#
+# What this file leaves out matters as much as what it says. No KV, D1, R2,
+# queue or cache is bound, because an address somebody saves is not ours to
+# keep (docs/adr/0001-opt-in-link-previews.md).
+name = "keeper-link-preview"
+main = "src/index.ts"
+compatibility_date = "2026-12-15"
+workers_dev = true
+# Every version would otherwise get a public address of its own.
+preview_urls = false
+
+# On by default for new Workers. Off here: request logs would be a record of
+# who saved what, and when.
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+# Thirty requests a minute for each client, counted by the Cloudflare location
+# the client connects to.
+[[ratelimits]]
+name = "CLIENT_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
