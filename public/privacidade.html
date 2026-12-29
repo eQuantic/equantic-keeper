@@ -100,14 +100,15 @@
   <body>
     <main>
       <h1>Política de privacidade</h1>
-      <p class="date">eQuantic Keeper · em vigor desde 29 de setembro de 2026</p>
+      <p class="date">eQuantic Keeper · em vigor desde 29 de dezembro de 2026</p>
 
       <div class="card">
         <p>
-          <strong>O resumo:</strong> o Keeper não tem servidor. Nada do que você guarda passa por nós, porque
-          não há um "nós" no caminho — o cofre é cifrado no seu navegador e guardado na sua própria conta do
-          Google Drive. Não há analytics, não há rastreamento, não há publicidade, e não vendemos nem
-          partilhamos dados com ninguém.
+          <strong>O resumo:</strong> o seu cofre é cifrado no seu navegador e guardado na sua própria conta do
+          Google Drive. Nada do que você guarda passa por nós, com uma única exceção, que vem desligada: se você
+          ligar as <a href="#previas">prévias de links</a>, o endereço de cada link que inserir vai para um
+          serviço nosso, que não guarda nada. Não há analytics, não há rastreamento, não há publicidade, e não
+          vendemos nem partilhamos dados com ninguém.
         </p>
       </div>
 
@@ -125,7 +126,8 @@
       <ul>
         <li>Uma cópia <strong>cifrada</strong> do cofre, para funcionar sem internet.</li>
         <li>
-          Os anexos (PDFs, fotos de documentos) também <strong>cifrados</strong>, em IndexedDB.
+          Os anexos (PDFs, fotos de documentos) e as capas dos links, também <strong>cifrados</strong>, em
+          IndexedDB.
         </li>
         <li>
           Preferências que não são segredo: tema, tempo de bloqueio automático, quais colunas ficam abertas.
@@ -145,7 +147,9 @@
 
       <h3>Na sua conta do Google Drive</h3>
       <ul>
-        <li>O arquivo do cofre, cifrado, e os anexos, cada um cifrado com a sua própria chave.</li>
+        <li>
+          O arquivo do cofre, cifrado, e os anexos e as capas dos links, cada um cifrado com a sua própria chave.
+        </li>
         <li>Cópias de segurança diárias do mesmo arquivo cifrado.</li>
         <li>
           Quando você partilha o cofre com alguém, uma lista de convites: chaves embrulhadas para cada pessoa,
@@ -160,6 +164,35 @@
         Isso tem uma consequência que você precisa saber: <strong>não há como recuperá-la</strong>. Se você a
         esquecer, ninguém — nem você, nem nós, nem o Google — consegue abrir o cofre.
       </p>
+
+      <h2 id="previas">Prévias de links: a única exceção, e só se você a ligar</h2>
+      <p>
+        Ao guardar um link, o Keeper sugere um título a partir do próprio endereço, sem falar com ninguém. As
+        prévias vão além: preenchem o título, a descrição, o nome do site e a capa com o que a página diz de si
+        mesma. O navegador não consegue ler a página de outro site, por isso quem a lê é um serviço da eQuantic.
+      </p>
+      <ul>
+        <li>
+          <strong>Vêm desligadas</strong>, em todos os cofres. Enquanto estiverem desligadas, nenhum endereço
+          sai do seu aparelho. Você liga e desliga em Configurações → Segurança → Prévias de links, e a escolha
+          acompanha o cofre nos seus aparelhos.
+        </li>
+        <li>
+          <strong>O que é enviado:</strong> com elas ligadas, o endereço de cada link que você inserir, e mais
+          nada do cofre. A parte depois do <code>#</code>, e um nome de usuário ou uma senha escritos no
+          endereço, ficam no aparelho.
+        </li>
+        <li>
+          <strong>O que é guardado:</strong> nada. O serviço não tem banco de dados, cache nem registo de
+          pedidos. Ele corre na Cloudflare (Cloudflare Workers), que transporta e processa o pedido por nós.
+          Como qualquer servidor, vê o endereço IP de quem pede, e usa-o só para contar pedidos por minuto e
+          travar abusos. À página, o serviço apresenta-se como ele mesmo e não diz quem pediu.
+        </li>
+        <li>
+          <strong>A capa</strong> é reduzida e cifrada no seu aparelho, e guardada no cofre como um anexo. Ver
+          um link guardado não faz nenhum pedido, nem ao site nem a nós.
+        </li>
+      </ul>
 
       <h2>O que o Google vê</h2>
       <p>
@@ -245,17 +278,33 @@
       <section class="en" lang="en">
         <h2 style="border: 0; padding-top: 0">Privacy policy (English)</h2>
         <p>
-          <strong>In short:</strong> eQuantic Keeper has no server. Nothing you store passes through us,
-          because there is no "us" in the path — the vault is encrypted in your browser and kept in your own
-          Google Drive. No analytics, no tracking, no advertising, and no data sold or shared with anyone.
+          <strong>In short:</strong> your vault is encrypted in your browser and kept in your own Google Drive.
+          Nothing you store passes through us, with a single exception that is off by default: if you turn link
+          previews on, the address of each link you enter goes to a service of ours, which keeps nothing. No
+          analytics, no tracking, no advertising, and no data sold or shared with anyone.
         </p>
         <p>
           <strong>What is stored, and where.</strong> In your browser: an encrypted copy of the vault, the
-          encrypted attachments, non-secret preferences, the connected account's name and e-mail for display, an
+          encrypted attachments and link covers, non-secret preferences, the connected account's name and e-mail for display, an
           optional biometric record, and a non-extractable keypair used to receive sharing invitations. In your
-          Google Drive: the encrypted vault, the encrypted attachments, daily encrypted backups, and — if you
-          share — a list of invitations holding keys wrapped for each recipient. On a server of ours: nothing,
-          because there is no server.
+          Google Drive: the encrypted vault, the encrypted attachments and link covers, daily encrypted
+          backups, and — if you share — a list of invitations holding keys wrapped for each recipient. On a
+          server of ours: nothing.
+        </p>
+        <p>
+          <strong>Link previews: the one exception, and only if you turn it on.</strong> When you save a link,
+          Keeper suggests a title from the address itself, asking nobody. Previews go further and fill the
+          title, the description, the site name and the cover from the page, which a browser cannot read on its
+          own, so a service of eQuantic's reads it. They are off in every vault, and while they are off no
+          address leaves your device. You turn them on or off in Configurações → Segurança → Prévias de links,
+          and the choice follows the vault to your devices. While they are on, the address of each link you
+          enter is sent, and nothing else from the vault; the part after the <code>#</code>, and any user name
+          or password written in the address, stay on the device. The service keeps nothing: it has no
+          database, no cache and no request logs. It runs on Cloudflare Workers, and Cloudflare carries and
+          processes the request for us. Like any server it sees the IP address a request comes from, and uses
+          it only to count requests per minute against abuse; it does not tell the page who asked. Covers are
+          shrunk and encrypted on your device and kept in the vault like attachments, and looking at a saved
+          link sends no request to the site or to us.
         </p>
         <p>
           <strong>Your master password never leaves the device.</strong> It derives the encryption key

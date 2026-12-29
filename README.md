@@ -8,8 +8,10 @@ passports.
 
 It is a **100% static** application, hosted on **GitHub Pages**, that signs in with your
 **Google account** and stores a single **encrypted** file in the hidden app folder of your
-**Google Drive**. There is no server, no database, no backend: all cryptography happens
-in your browser.
+**Google Drive**. There is no database and no backend behind your vault: all cryptography
+happens in your browser. The one server-side piece is a small, stateless service that reads
+a page's title and cover for saved links. It is off until you turn it on, and it only ever
+sees the link's address ([why](docs/adr/0001-opt-in-link-previews.md)).
 
 **Official instance: [keeper.equantic.tech](https://keeper.equantic.tech)**
 
@@ -48,6 +50,7 @@ is never transmitted, never stored, and cannot be recovered.
 | Signing out | *Sair deste aparelho* removes everything of the person's from the browser — vault cache, stored key, encrypted attachment cache, invite identity, account, shared vaults, recent types — and revokes the token. Pending edits are synced first, and it refuses outright to delete a vault that was never uploaded, since that is the only copy. Configuration (client ids) and looks (theme) stay |
 | Clipboard | Automatic clearing (default: 30s) after copying a secret; a wipe that came due while the app was in the background runs as soon as it is visible again — a background tab cannot touch the clipboard |
 | CSP | `default-src 'none'` with a minimal allow-list; no inline scripts; iframe blocked |
+| Link previews | The one exception to zero knowledge, **off by default** in every vault. With them on, the address of each link you enter — and nothing else, not even its `#fragment` — is POSTed to eQuantic's service, which binds no storage, keeps no logs and answers a title, a description, a site name and a cover. The cover is re-encoded and encrypted on the device; viewing a saved link sends no request at all ([ADR 1](docs/adr/0001-opt-in-link-previews.md)) |
 | Search | Never indexes secret values — only name, description, tags and non-sensitive fields |
 | Sharing | Explicit per-field dialog, out through the OS share sheet or `mailto:` only — never an https link carrying the secret (that would park it in browser history); TOTP seeds are never shareable |
 
@@ -153,6 +156,10 @@ wraps the vault's master bits into a record kept in `localStorage`.
   keeps is what people lose track of: which account, which authenticator (iCloud, Google,
   a YubiKey…), which device when it does not sync, and the recovery codes. Search reads the
   authenticator and the device, so typing `yubikey` lists exactly what that key opens.
+- **Links**: save an address to come back to, shown as a card with its title, description
+  and cover, and opened in a new tab that is told nothing about where you came from. The
+  title is suggested from the address, on the device. Turn on *Configurações → Segurança →
+  Prévias de links* and the page itself fills in the rest.
 - **46 personal document types**, each with the fields that document actually has:
   - *Portugal*: residence permit (per issuance, with issuing entity, process number and
     validity), Cartão de Cidadão, NIF, NISS, health service number, criminal record,
@@ -314,7 +321,28 @@ behaves exactly as before.
 > only its hash travels to Microsoft, and the code that comes back is useless to anyone
 > who did not generate the verifier.
 
-### 3. Configure the repository
+### 3. Deploy the link-preview service (optional)
+
+Only if you want link previews. Without it, links still save with the title suggested from
+their address, and the setting does not appear.
+
+The service is a Cloudflare Worker in [`workers/link-preview`](workers/link-preview), and
+the Free plan is enough: it is sized for that plan's limits, which end in an error and never
+in a charge.
+
+1. Create a [Cloudflare](https://dash.cloudflare.com) account and choose its `workers.dev`
+   subdomain. The service answers at `https://keeper-link-preview.<subdomain>.workers.dev`.
+2. In `workers/link-preview/src/index.ts`, set `KEEPER` to the origin your app runs at. The
+   service answers that origin and no other.
+3. In `index.html`, replace the service's origin in the policy's `connect-src` with yours.
+4. Create an **account API token** that can only edit Workers scripts and read the account's
+   settings, and save it with the account's id as the repository **secrets**
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. These two *are* secrets.
+
+A push to `main` that touches the folder runs `.github/workflows/link-preview.yml`, which
+tests the service and deploys it.
+
+### 4. Configure the repository
 
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. **Settings → Secrets and variables → Actions → Variables → New repository variable**:
@@ -322,12 +350,13 @@ behaves exactly as before.
    - Value: the client id from the previous step.
    - And, for the guest side, `GOOGLE_PICKER_API_KEY` with the API key.
    - If you did step 2, `MICROSOFT_CLIENT_ID` with the application id.
+   - If you did step 3, `LINK_PREVIEW_URL` with the service's address, without `/preview`.
 
-None of them is a secret. If you prefer not to bake them into the build, leave the
-variables empty: the app asks for the client id on first run and keeps them in that
+None of them is a secret. If you prefer not to bake the client ids into the build, leave
+their variables empty: the app asks for the client id on first run and keeps them in that
 browser's `localStorage` (*Configurações → Avançado*).
 
-### 4. Deploy
+### 5. Deploy
 
 Under *Settings → Pages → Build and deployment*, choose **Source: GitHub Actions**. This
 is not a detail: with *Deploy from a branch*, GitHub runs its own Jekyll build of the
@@ -377,6 +406,17 @@ file, so the migration to v2 is exercised in a real browser as well. Playwright 
 with the dev dependencies; the browser itself is a one-time
 `npx playwright install chromium`.
 
+Links are checked in vaults of their own (`scripts/smoke-links.mjs`, or
+`KEEPER_SMOKE_ONLY=links npm run smoke` for them alone), with every request recorded: that
+is what proves no address leaves the device while previews are off. The preview service has
+its own tests, which run inside the Workers runtime:
+
+```bash
+cd workers/link-preview
+npm install
+npm test
+```
+
 To test Google sign-in locally, add `http://localhost:5173` to the credential's
 *Authorized JavaScript origins*. Without it the app still works: create the vault, use it
 offline and connect Drive later.
@@ -390,6 +430,9 @@ src/lib/       crypto · vault · sync · totp · generator · search · storage
                model (secret types) · documents (personal document types)
                attachments (key envelope) · blobstore (encrypted IndexedDB cache)
                expiry (what expired and what is about to) · zip (backup bundle)
+               links (what an address says by itself) · link-preview (asking the service)
+workers/link-preview/  the service that reads a page's title and cover (Cloudflare Workers)
+docs/adr/      decisions that are hard to reverse, and why they were taken
 src/assets/brand/  eQuantic logos — single source for the icons and the favicon
 src/state/     keeper.tsx  — state machine (auth, vault, sync)
 src/screens/   Onboarding (setup, login, creation, unlock) · VaultScreen

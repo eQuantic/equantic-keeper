@@ -41,7 +41,7 @@ export interface FieldDef {
   options?: string[];
 }
 
-export type TypeCategory = 'dev' | 'doc' | 'note';
+export type TypeCategory = 'dev' | 'doc' | 'note' | 'link';
 
 export interface SecretTypeDef {
   id: string;
@@ -60,6 +60,8 @@ export interface SecretTypeDef {
    * "GitHub PAT". Falls back to the label when a type does not set one.
    */
   namePlaceholder?: string;
+  /** What the item's name is called in the form. "Nome" when a type sets none. */
+  nameLabel?: string;
   /**
    * Family this type belongs to (see TYPE_FAMILIES): the list shows the family
    * once, and the form picks the member. Absent for types that stand alone.
@@ -415,10 +417,36 @@ const NOTE_TYPE: SecretTypeDef = {
   fields: [],
 };
 
+/**
+ * A link is an item like any other too, in a category of its own for the same
+ * reason the note is: it is not a secret, and would hide among the tokens. Its
+ * name is the page's title. What it may point to, and the title an address
+ * suggests, are in lib/links.
+ */
+export const LINK_TYPE_ID = 'link';
+
+const LINK_TYPE: SecretTypeDef = {
+  id: LINK_TYPE_ID,
+  label: 'Link',
+  nameLabel: 'Título',
+  namePlaceholder: 'Sugerido pelo endereço',
+  description: 'Um endereço para voltar depois, com título e descrição.',
+  keywords: ['url', 'página', 'website', 'favorito', 'bookmark', 'marcador', 'artigo', 'ler depois'],
+  category: 'link',
+  group: 'Links',
+  icon: 'globe',
+  accent: '#38bdf8',
+  fields: [
+    { id: 'url', label: 'Endereço', kind: 'url', placeholder: 'https://…' },
+    { id: 'site', label: 'Nome do site', kind: 'text', placeholder: 'YouTube' },
+  ],
+};
+
 export const SECRET_TYPES: SecretTypeDef[] = [
   ...DEV_TYPE_LIST.map((type) => ({ ...type, category: 'dev' as const, group: 'Desenvolvimento' })),
   ...DOCUMENT_TYPES,
   NOTE_TYPE,
+  LINK_TYPE,
 ];
 
 const TYPE_INDEX = new Map(SECRET_TYPES.map((t) => [t.id, t]));

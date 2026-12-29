@@ -10,8 +10,10 @@
  *   npx playwright install chromium   # once, downloads the browser
  *   npm run smoke                     # spawns `vite preview` and drives it
  *
- * Env: KEEPER_SMOKE_PORT (default 4173), KEEPER_SMOKE_OUT (screenshot dir),
- *      CHROMIUM_PATH (explicit browser binary).
+ * Env: KEEPER_SMOKE_PORT (default 4173; the next one is used too),
+ *      KEEPER_SMOKE_OUT (screenshot dir), CHROMIUM_PATH (explicit browser binary),
+ *      KEEPER_SMOKE_ONLY=links (only the checks in smoke-links.mjs) or =app
+ *      (all the others): two halves that can run at once, on ports of their own.
  */
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
@@ -19,6 +21,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { buildWithPreviews, linkChecks } from './smoke-links.mjs';
 
 const PORT = Number(process.env.KEEPER_SMOKE_PORT ?? 4173);
 const BASE = `http://localhost:${PORT}/`;
@@ -45,17 +48,22 @@ const hostIsOpen = (port, host) =>
  */
 const portIsOpen = async (port) => (await hostIsOpen(port, '127.0.0.1')) || hostIsOpen(port, '::1');
 
-/** Starts `vite preview` and resolves once it is listening. */
-async function startPreview() {
-  const child = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
+/** Stopped however the run ends: a crash used to leave its server holding the port. */
+const servers = [];
+process.on('exit', () => servers.forEach((server) => server.kill()));
+
+/** Serves a build with `vite preview` and resolves once it is listening. */
+async function startPreview(port = PORT, outDir = 'dist') {
+  const child = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--outDir', outDir], {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
+  servers.push(child);
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (await portIsOpen(PORT)) return child;
+    if (await portIsOpen(port)) return child;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   child.kill();
-  throw new Error(`servidor de preview não subiu em ${BASE}`);
+  throw new Error(`servidor de preview não subiu na porta ${port}`);
 }
 
 
@@ -176,7 +184,7 @@ const PAYLOAD = {
         token: 'ghp_ExampleTokenValue1234567890abcd',
         username: 'edgar',
         scopes: 'repo, write:packages',
-        expiresAt: '2026-12-31',
+        expiresAt: relativeDay(400),
       },
     }),
     item({
@@ -359,6 +367,66 @@ const run = async () => {
       process.exitCode = 1;
     }
   };
+
+  /** A vault of its own, unlocked, in a context whose requests can all be seen. */
+  const openVault = async (base, payload) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: 'reduce',
+      // A service worker answers requests of its own, out of the page's sight.
+      serviceWorkers: 'block',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    const opened = await context.newPage();
+    currentPage = opened;
+    opened.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    opened.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+    await opened.goto(base, { waitUntil: 'domcontentloaded' });
+    await opened.fill('input[placeholder*="apps.googleusercontent.com"]', '1234567890-teste.apps.googleusercontent.com');
+    await opened.click('button:has-text("Salvar e continuar")');
+    await buildVaultInPage(opened, PASSWORD, payload);
+    await opened.reload({ waitUntil: 'domcontentloaded' });
+    await opened.fill('input[autocomplete="current-password"]', PASSWORD);
+    await opened.click('button:has-text("Desbloquear")');
+    await opened.waitForSelector('main li', { timeout: 20000 });
+    return { context, page: opened };
+  };
+
+  const checkLinks = async () => {
+    const withPreviews = await startPreview(PORT + 1, await buildWithPreviews());
+    try {
+      await linkChecks({
+        base: BASE,
+        previewsBase: `http://localhost:${PORT + 1}/`,
+        openVault,
+        openSettings,
+        item,
+        check,
+        shot: (opened, name) => opened.screenshot({ path: `${OUT}/${name}.png` }),
+      });
+    } finally {
+      withPreviews.kill();
+    }
+    currentPage = page;
+  };
+
+  const finish = async () => {
+    const ignorable = /gsi\/client|accounts\.google|net::ERR|Failed to load resource|ERR_NAME_NOT_RESOLVED/i;
+    const real = errors.filter((message) => !ignorable.test(message));
+    await check(`sem erros de console (${real.length})`, async () => real.length === 0);
+    if (real.length) console.log(real.slice(0, 10));
+
+    await browser.close();
+    preview.kill();
+    console.log(`\n${failures === 0 ? 'Tudo verde' : `${failures} verificação(ões) falharam`} · capturas em ${OUT}`);
+  };
+
+  if (process.env.KEEPER_SMOKE_ONLY === 'links') {
+    await checkLinks();
+    return finish();
+  }
 
   // 1. First run: OAuth client id is required.
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -553,7 +621,7 @@ const run = async () => {
     return !!chosen && shown.includes('Maria Teste');
   });
   await page.locator('label:has-text("Número do título") input').first().fill('RP-2024-99887');
-  await page.locator('label:has-text("Válido até") input').first().fill('2027-03-10');
+  await page.locator('label:has-text("Válido até") input').first().fill(relativeDay(400));
   await page.click('footer button:has-text("Salvar")');
   await page.waitForSelector('h2:has-text("Título de residência — Maria")', { timeout: 5000 });
   await check('documento salvo com os campos do tipo', async () =>
@@ -1263,6 +1331,10 @@ const run = async () => {
       'Google API Services User Data Policy',
       'Limited Use',
       'drive.appdata',
+      // The exception to "nothing passes through us", in both languages.
+      'Prévias de links: a única exceção, e só se você a ligar',
+      'Link previews: the one exception, and only if you turn it on.',
+      'Cloudflare Workers',
     ],
     ['termos.html', 'Termos de uso', 'MIT', 'sem garantia', 'senha mestra'],
   ]) {
@@ -2529,14 +2601,10 @@ const run = async () => {
   await phone.close();
   currentPage = page;
 
-  const ignorable = /gsi\/client|accounts\.google|net::ERR|Failed to load resource|ERR_NAME_NOT_RESOLVED/i;
-  const real = errors.filter((message) => !ignorable.test(message));
-  await check(`sem erros de console (${real.length})`, async () => real.length === 0);
-  if (real.length) console.log(real.slice(0, 10));
+  // 13. Links, in contexts and vaults of their own.
+  if (process.env.KEEPER_SMOKE_ONLY !== 'app') await checkLinks();
 
-  await browser.close();
-  preview.kill();
-  console.log(`\n${failures === 0 ? 'Tudo verde' : `${failures} verificação(ões) falharam`} · capturas em ${OUT}`);
+  await finish();
 };
 
 run().catch(async (error) => {

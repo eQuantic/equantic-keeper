@@ -56,6 +56,10 @@ jobs:
           # too, and there is no secret beside it: the sign in uses PKCE.
           # Without it the OneDrive option simply does not appear.
           VITE_MS_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+          # Where the link-preview service answers (workers/link-preview). Its
+          # origin must also be in index.html's connect-src. Without it the
+          # setting that turns link previews on does not appear.
+          VITE_LINK_PREVIEW_URL: ${{ vars.LINK_PREVIEW_URL }}
 
       - uses: actions/upload-pages-artifact@v3
         with:

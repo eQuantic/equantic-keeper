@@ -122,6 +122,14 @@ describe('normalizePayload', () => {
     expect(payload.preferences.theme).toBe('light');
   });
 
+  /** Off is a promise, so it has to hold for every vault that never said a word about it. */
+  it('leaves link previews off in a new vault and in one saved before they existed', () => {
+    expect(emptyPayload().preferences.linkPreviews).toBe(false);
+    const older = normalizePayload({ items: [], preferences: { theme: 'light', autoLockMinutes: 5 } });
+    expect(older.preferences.linkPreviews).toBe(false);
+    expect(normalizePayload({}).preferences.linkPreviews).toBe(false);
+  });
+
   /** Um cofre v2 tem pessoas mas nenhum anexo; a lista precisa nascer vazia. */
   it('abre um cofre v2, sem anexos nos itens', () => {
     const payload = normalizePayload({
@@ -371,6 +379,31 @@ describe('mergePayloads', () => {
       preferences: { ...base.preferences, autoLockMinutes: 60 },
     };
     expect(mergePayloads(local, remote).preferences.autoLockMinutes).toBe(1);
+  });
+
+  /**
+   * Turned on on the laptop, opened on the phone. Nothing about the items
+   * changed, so the dates on them say nothing, and the phone used to keep its
+   * own "off" — and send it back to the laptop.
+   */
+  it('brings a preference changed on another device, with the same items on both', () => {
+    const items = [item('a', daysAgo(3))];
+    const phone = { ...base, items };
+    const laptop = {
+      ...base,
+      items,
+      preferences: { ...base.preferences, linkPreviews: true, updatedAt: daysAgo(1) },
+    };
+    expect(mergePayloads(phone, laptop).preferences.linkPreviews).toBe(true);
+    expect(mergePayloads(laptop, phone).preferences.linkPreviews).toBe(true);
+  });
+
+  it('keeps the preference changed last, whichever side has the newer items', () => {
+    const on = { ...base.preferences, linkPreviews: true, updatedAt: daysAgo(5) };
+    const off = { ...base.preferences, linkPreviews: false, updatedAt: daysAgo(1) };
+    const local = { ...base, items: [item('a', daysAgo(0))], preferences: on };
+    const remote = { ...base, items: [item('b', daysAgo(9))], preferences: off };
+    expect(mergePayloads(local, remote).preferences.linkPreviews).toBe(false);
   });
 });
 

@@ -259,3 +259,48 @@ describe('passkeys', () => {
     expect(matches(onKey, 'e5f6-g7h8')).toBe(false);
   });
 });
+
+describe('links', () => {
+  const link = make({
+    id: 'link',
+    type: 'link',
+    name: 'O cofre no GitHub',
+    description: 'Onde está o código',
+    fields: { url: 'https://github.com/eQuantic/equantic-keeper', site: 'GitHub' },
+  });
+
+  it('finds a link by any part of its address, with or without the scheme', () => {
+    for (const query of [
+      'equantic-keeper',
+      'github.com',
+      'github.com/eQuantic',
+      'https://github.com/eQuantic/equantic-keeper',
+    ]) {
+      expect(matches(link, query)).toBe(true);
+    }
+    expect(matches(link, 'gitlab.com')).toBe(false);
+  });
+
+  it('finds a link by its title, its description and its site name', () => {
+    const named = { ...link, fields: { url: 'https://youtu.be/abc', site: 'YouTube' } };
+    expect(matches(named, 'cofre')).toBe(true);
+    expect(matches(named, 'onde está o código')).toBe(true);
+    expect(matches(named, 'youtube')).toBe(true);
+  });
+
+  it('finds an accented path the way a person writes it', () => {
+    const accented = { ...link, name: 'AIMA', fields: { url: 'https://aima.gov.pt/resid%C3%AAncia' } };
+    expect(matches(accented, 'residência')).toBe(true);
+    expect(matches(accented, 'resid%C3%AAncia')).toBe(true);
+  });
+
+  it('lists links alone under their own category', () => {
+    const listed = applyFilters([...items, link], { ...EMPTY_FILTERS, category: 'link' }, 'updated');
+    expect(listed.map((item) => item.id)).toEqual(['link']);
+  });
+
+  it('never finds a link by the id of its cover', () => {
+    const covered = { ...link, fields: { ...link.fields, cover: 'c0ffee' } };
+    expect(matches(covered, 'c0ffee')).toBe(false);
+  });
+});

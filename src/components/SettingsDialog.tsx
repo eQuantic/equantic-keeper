@@ -5,6 +5,7 @@ import { Icon } from './icons';
 import { useKeeper } from '../state/keeper';
 import { exportBundle, exportEncrypted, exportPlaintext } from '../lib/backup';
 import { estimateStrength } from '../lib/generator';
+import { linkPreviewService } from '../lib/link-preview';
 import { createPerson, getType, type CustomTypeDef, type Person } from '../lib/model';
 import { signOutFlow } from './sign-out-flow';
 import { getClientId, getMsClientId, getPickerApiKey, setMsClientId, setPickerApiKey } from '../lib/storage';
@@ -673,6 +674,18 @@ function SecurityPane() {
             checked={prefs.concealSecrets}
             onChange={(checked) => void actions.updatePreferences({ concealSecrets: checked })}
           />
+          {linkPreviewService() ? (
+            <Switch
+              label="Prévias de links"
+              description={
+                prefs.linkPreviews
+                  ? 'O endereço de cada link que você inserir vai para o serviço de prévias da eQuantic, que não guarda nada. Nada mais do cofre é enviado.'
+                  : 'Preenche título, descrição e capa a partir da página. Ao ativar, o endereço de cada link que você inserir é enviado ao serviço de prévias da eQuantic. Nada mais do cofre é enviado, e o serviço não guarda nada.'
+              }
+              checked={prefs.linkPreviews}
+              onChange={(checked) => void actions.updatePreferences({ linkPreviews: checked })}
+            />
+          ) : null}
         </div>
 
         {biometricAvailable ? (

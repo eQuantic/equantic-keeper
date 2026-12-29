@@ -1,10 +1,11 @@
 /** Filtering and ranking for the item list. */
 import { DEFAULT_WARNING_DAYS, expiryOf } from './expiry';
-import { getFamily, getType, isSecretKind, type VaultItem } from './model';
+import { LINK_TYPE_ID, getFamily, getType, isSecretKind, type TypeCategory, type VaultItem } from './model';
 import { originByCode } from './documents';
 import { isWithinFolder } from './folders';
 import { blocksToPlainText } from './blocks';
 import { stripMask } from './mask';
+import { readableAddress } from './links';
 
 export interface Filters {
   query: string;
@@ -18,7 +19,7 @@ export interface Filters {
   /** Issuing country, as a DOCUMENT_ORIGINS/ISO code. */
   country: string | null;
   /** Restricts the list to one part of the catalogue. */
-  category: 'dev' | 'doc' | 'note' | null;
+  category: TypeCategory | null;
   /** Only what is past its validity date, or approaching it. */
   expiry: 'expired' | 'soon' | null;
   favoritesOnly: boolean;
@@ -67,6 +68,9 @@ function haystack(item: VaultItem, holderName = ''): string {
     originByCode(item.country)?.group ?? '',
     // A note is found by what is written in it, block by block.
     item.blocks ? blocksToPlainText(item.blocks) : '',
+    // The address itself is a field, matched below as it was saved; this is the
+    // same address with its accents readable, which is how a person types them.
+    item.type === LINK_TYPE_ID ? readableAddress(item.fields.url ?? '') : '',
     holderName,
     ...item.tags,
     // Aliases: "holerite" must find a recibo de vencimento, "nato vivo" the
