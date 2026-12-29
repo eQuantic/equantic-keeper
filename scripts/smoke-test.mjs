@@ -176,7 +176,7 @@ const PAYLOAD = {
         token: 'ghp_ExampleTokenValue1234567890abcd',
         username: 'edgar',
         scopes: 'repo, write:packages',
-        expiresAt: '2026-12-31',
+        expiresAt: relativeDay(400),
       },
     }),
     item({
@@ -553,7 +553,7 @@ const run = async () => {
     return !!chosen && shown.includes('Maria Teste');
   });
   await page.locator('label:has-text("Número do título") input').first().fill('RP-2024-99887');
-  await page.locator('label:has-text("Válido até") input').first().fill('2027-03-10');
+  await page.locator('label:has-text("Válido até") input').first().fill(relativeDay(400));
   await page.click('footer button:has-text("Salvar")');
   await page.waitForSelector('h2:has-text("Título de residência — Maria")', { timeout: 5000 });
   await check('documento salvo com os campos do tipo', async () =>
