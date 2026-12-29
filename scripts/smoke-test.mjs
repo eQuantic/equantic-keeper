@@ -12,7 +12,8 @@
  *
  * Env: KEEPER_SMOKE_PORT (default 4173; the next one is used too),
  *      KEEPER_SMOKE_OUT (screenshot dir), CHROMIUM_PATH (explicit browser binary),
- *      KEEPER_SMOKE_ONLY=links (only the checks in smoke-links.mjs).
+ *      KEEPER_SMOKE_ONLY=links (only the checks in smoke-links.mjs) or =app
+ *      (all the others): two halves that can run at once, on ports of their own.
  */
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
@@ -1330,6 +1331,10 @@ const run = async () => {
       'Google API Services User Data Policy',
       'Limited Use',
       'drive.appdata',
+      // The exception to "nothing passes through us", in both languages.
+      'Prévias de links: a única exceção, e só se você a ligar',
+      'Link previews: the one exception, and only if you turn it on.',
+      'Cloudflare Workers',
     ],
     ['termos.html', 'Termos de uso', 'MIT', 'sem garantia', 'senha mestra'],
   ]) {
@@ -2597,7 +2602,7 @@ const run = async () => {
   currentPage = page;
 
   // 13. Links, in contexts and vaults of their own.
-  await checkLinks();
+  if (process.env.KEEPER_SMOKE_ONLY !== 'app') await checkLinks();
 
   await finish();
 };
